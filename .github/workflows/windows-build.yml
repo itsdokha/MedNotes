@@ -1,0 +1,35 @@
+name: Windows build
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.10'
+      - name: Install build dependencies
+        run: python -m pip install -r requirements-build.txt
+      - name: Test storage and backup
+        run: python -m unittest discover -s tests -v
+      - name: Build Windows application
+        run: python -m PyInstaller --noconfirm --clean --windowed --onedir --name MedNotes --collect-all PIL run_mednotes.py
+      - name: Check executable
+        shell: pwsh
+        run: |
+          if (-not (Test-Path 'dist/MedNotes/MedNotes.exe')) {
+            throw 'MedNotes.exe was not created'
+          }
+      - name: Upload portable application
+        uses: actions/upload-artifact@v7
+        with:
+          name: MedNotes-Windows
+          path: dist/MedNotes/
+          if-no-files-found: error
