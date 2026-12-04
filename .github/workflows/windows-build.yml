@@ -27,6 +27,29 @@ jobs:
           if (-not (Test-Path 'dist/MedNotes/MedNotes.exe')) {
             throw 'MedNotes.exe was not created'
           }
+      - name: Smoke test startup window
+        shell: pwsh
+        run: |
+          $env:MEDNOTES_DATA_DIR = Join-Path $env:RUNNER_TEMP 'mednotes-smoke'
+          $process = Start-Process -FilePath 'dist/MedNotes/MedNotes.exe' -PassThru
+          try {
+            $deadline = (Get-Date).AddSeconds(15)
+            do {
+              Start-Sleep -Milliseconds 500
+              $process.Refresh()
+            } while (-not $process.HasExited -and $process.MainWindowHandle -eq 0 -and (Get-Date) -lt $deadline)
+            if ($process.HasExited) {
+              if (Test-Path "$env:MEDNOTES_DATA_DIR/startup-error.log") {
+                Get-Content "$env:MEDNOTES_DATA_DIR/startup-error.log"
+              }
+              throw "MedNotes exited immediately with code $($process.ExitCode)"
+            }
+            if ($process.MainWindowHandle -eq 0) {
+              throw 'MedNotes did not create a window within 15 seconds'
+            }
+          } finally {
+            if (-not $process.HasExited) { Stop-Process -Id $process.Id -Force }
+          }
       - name: Upload portable application
         uses: actions/upload-artifact@v7
         with:

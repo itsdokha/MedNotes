@@ -66,7 +66,6 @@ class Login(tk.Toplevel):
         self.title("Вход в MedNotes")
         self.resizable(False, False)
         self.transient(app)
-        self.grab_set()
         frame = ttk.Frame(self, padding=24)
         frame.pack(fill="both", expand=True)
         first = not app.store.setting("password")
@@ -86,6 +85,9 @@ class Login(tk.Toplevel):
         if self.confirm:
             self.confirm.bind("<Return>", lambda _e: self.submit())
         self.protocol("WM_DELETE_WINDOW", self.destroy)
+        self.wait_visibility()
+        self.grab_set()
+        self.lift()
         self.password.focus_set()
 
     def submit(self):
@@ -529,7 +531,6 @@ class SettingsWindow(tk.Toplevel):
 class App(tk.Tk):
     def __init__(self, base: Path):
         super().__init__()
-        self.withdraw()
         self.store = Store(base)
         self.title("MedNotes — карточки пациентов")
         self.geometry("1150x750")
