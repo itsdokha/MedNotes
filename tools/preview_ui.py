@@ -57,6 +57,23 @@ def main():
             app.detail_canvas.yview_moveto(1.0)
             app.update()
             ImageGrab.grab(bbox=(x, y, x + app.winfo_width(), y + app.winfo_height())).save("ui-preview-modern-history.png")
+            app.detail_canvas.yview_moveto(0)
+            app.update()
+            right_x = app.detail.winfo_rootx() + 40
+            right_y = app.detail.winfo_rooty() + 120
+            app.search.focus_set()
+            app.search.event_generate("<MouseWheel>", delta=-120, rootx=right_x, rooty=right_y)
+            app.update()
+            assert app.detail_canvas.yview()[0] > 0, "Patient card did not scroll without a click"
+            for number in range(25):
+                app.store.save_patient(None, f"Тестовый Пациент {number:02d}", "1980-01-01", "", "", "")
+            app.refresh_search()
+            app.update()
+            left_x = app.patient_list.winfo_rootx() + 40
+            left_y = app.patient_list.winfo_rooty() + 120
+            app.detail_canvas.event_generate("<MouseWheel>", delta=-120, rootx=left_x, rooty=left_y)
+            app.update()
+            assert app.patient_list.yview()[0] > 0, "Patient list did not scroll without a click"
         app.close()
 
 

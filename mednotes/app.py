@@ -47,18 +47,42 @@ def report_error(parent, exc: Exception):
 class ScrollForm(ttk.Frame):
     def __init__(self, parent):
         super().__init__(parent)
-        modern = parent.app.modern
-        canvas = tk.Canvas(self, highlightthickness=0, background=SURFACE if modern else None)
-        bar = ttk.Scrollbar(self, orient="vertical", command=canvas.yview)
-        self.content = ttk.Frame(canvas, padding=16 if modern else 12,
-                                 style="Surface.TFrame" if modern else "TFrame")
-        self.content.bind("<Configure>", lambda _e: canvas.configure(scrollregion=canvas.bbox("all")))
-        window = canvas.create_window((0, 0), window=self.content, anchor="nw")
-        canvas.bind("<Configure>", lambda e: canvas.itemconfigure(window, width=e.width))
-        canvas.configure(yscrollcommand=bar.set)
-        canvas.pack(side="left", fill="both", expand=True)
-        bar.pack(side="right", fill="y")
-        canvas.bind_all("<MouseWheel>", lambda e: canvas.yview_scroll(-int(e.delta / 120), "units") if self.winfo_exists() and self.winfo_containing(e.x_root, e.y_root) and str(self.winfo_containing(e.x_root, e.y_root)).startswith(str(self)) else None)
+        self.modern = parent.app.modern
+        self.canvas = tk.Canvas(self, highlightthickness=0,
+                                background=SURFACE if self.modern else None)
+        bar = ttk.Scrollbar(self, orient="vertical", command=self.canvas.yview)
+        self.content = ttk.Frame(self.canvas, padding=16 if self.modern else 12,
+                                 style="Surface.TFrame" if self.modern else "TFrame")
+        self.content.bind("<Configure>", lambda _e: self.canvas.configure(scrollregion=self.canvas.bbox("all")))
+        window = self.canvas.create_window((0, 0), window=self.content, anchor="nw")
+        self.canvas.bind("<Configure>", lambda e: self.canvas.itemconfigure(window, width=e.width))
+        self.canvas.configure(yscrollcommand=bar.set)
+        self.canvas.pack(side="left", fill="both", expand=True)
+        if not self.modern:
+            bar.pack(side="right", fill="y")
+
+    def scroll_wheel(self, event):
+        if not self.winfo_exists():
+            return
+        pointed = self.winfo_containing(event.x_root, event.y_root)
+        if pointed and self._contains(pointed):
+            units = max(1, abs(event.delta) // 120)
+            self.canvas.yview_scroll(-units if event.delta > 0 else units, "units")
+            return "break"
+
+    def _contains(self, widget):
+        while widget:
+            if widget == self:
+                return True
+            widget = widget.master
+        return False
+
+    def bind_wheel_to_children(self, root):
+        def bind(widget):
+            widget.bind("<MouseWheel>", self.scroll_wheel)
+            for child in widget.winfo_children():
+                bind(child)
+        bind(root)
 
 
 class Login(tk.Toplevel):
@@ -226,6 +250,7 @@ class VisitEditor(tk.Toplevel):
             widget.pack(fill="x")
             widget.bind("<Control-space>", lambda _e, k=key: self.expand_shortcut(k))
             self.fields[key] = widget
+        scroll.bind_wheel_to_children(self)
         row = app.store.visit(visit_id) if visit_id else (app.store.latest_visit(patient_id) if copy_previous else None)
         self.when.insert(0, row["visited_at"][:16] if visit_id else datetime.now().strftime("%Y-%m-%d %H:%M"))
         self.kind.insert(0, row["visit_type"] if row else DEFAULT_TYPE)
@@ -617,12 +642,14 @@ class App(tk.Tk):
         ttk.Button(top, text="Настройки", command=lambda: SettingsWindow(self)).pack(side="left", pady=(12, 0))
         ttk.Separator(self).pack(fill="x")
 
-        pane = ttk.Panedwindow(self, orient="horizontal")
-        pane.pack(fill="both", expand=True, padx=18, pady=18)
-        left = ttk.Frame(pane, style="Sidebar.TFrame", padding=16)
-        right = ttk.Frame(pane)
-        pane.add(left, weight=1)
-        pane.add(right, weight=3)
+        main = ttk.Frame(self, padding=18)
+        main.pack(fill="both", expand=True)
+        left = ttk.Frame(main, style="Sidebar.TFrame", padding=16, width=340)
+        left.pack(side="left", fill="y")
+        left.pack_propagate(False)
+        right = ttk.Frame(main)
+        right.pack(side="left", fill="both", expand=True, padx=(12, 0))
+        self.sidebar = left
         self.list_label = ttk.Label(left, text="Недавно открытые", style="SidebarTitle.TLabel")
         self.list_label.pack(anchor="w")
         self.count_label = ttk.Label(left, text="", style="SidebarMuted.TLabel")
@@ -634,14 +661,13 @@ class App(tk.Tk):
         self.patient_list.heading("birth", text="Рождение")
         self.patient_list.column("#0", width=210, minwidth=145, stretch=True)
         self.patient_list.column("birth", width=105, minwidth=90, stretch=False, anchor="e")
-        list_bar = ttk.Scrollbar(list_frame, orient="vertical", command=self.patient_list.yview)
-        self.patient_list.configure(yscrollcommand=list_bar.set)
         self.patient_list.pack(side="left", fill="both", expand=True)
-        list_bar.pack(side="right", fill="y")
         self.patient_list.bind("<<TreeviewSelect>>", self.select_patient)
+        self.patient_list.bind("<MouseWheel>", self._route_modern_wheel)
         self.detail = right
         self.detail_canvas = None
-        self.bind_all("<MouseWheel>", self._scroll_modern_detail, add="+")
+        self.bind_all("<MouseWheel>", self._route_modern_wheel, add="+")
+        self._bind_modern_wheel_tree(top)
         self.show_empty()
 
     def _build_legacy(self):
@@ -674,15 +700,33 @@ class App(tk.Tk):
         for child in self.detail.winfo_children():
             child.destroy()
 
-    def _scroll_modern_detail(self, event):
-        canvas = self.detail_canvas
-        if not canvas or not canvas.winfo_exists():
-            return
+    def _route_modern_wheel(self, event):
         pointed = self.winfo_containing(event.x_root, event.y_root)
-        if pointed and str(pointed).startswith(str(self.detail)):
-            units = max(1, abs(event.delta) // 120)
-            canvas.yview_scroll(-units if event.delta > 0 else units, "units")
+        if not pointed:
+            return
+        units = max(1, abs(event.delta) // 120)
+        direction = -units if event.delta > 0 else units
+        if self._widget_in(pointed, self.detail):
+            canvas = self.detail_canvas
+            if canvas and canvas.winfo_exists():
+                canvas.yview_scroll(direction, "units")
+                return "break"
+        if self._widget_in(pointed, self.sidebar):
+            self.patient_list.yview_scroll(direction, "units")
             return "break"
+
+    @staticmethod
+    def _widget_in(widget, container):
+        while widget:
+            if widget == container:
+                return True
+            widget = widget.master
+        return False
+
+    def _bind_modern_wheel_tree(self, widget):
+        widget.bind("<MouseWheel>", self._route_modern_wheel)
+        for child in widget.winfo_children():
+            self._bind_modern_wheel_tree(child)
 
     def show_empty(self):
         self.clear_detail()
@@ -692,6 +736,7 @@ class App(tk.Tk):
             ttk.Label(card, text="Начните с поиска пациента", style="CardTitle.TLabel").pack(anchor="w")
             ttk.Label(card, text="Выберите карточку слева или создайте нового пациента.",
                       style="CardMuted.TLabel").pack(anchor="w", pady=(8, 0))
+            self._bind_modern_wheel_tree(self.detail)
             return
         ttk.Label(self.detail, text="Выберите пациента или создайте новую карточку", font=("Segoe UI", 14)).pack(pady=60)
 
@@ -786,14 +831,11 @@ class App(tk.Tk):
         self.store.touch_patient(patient_id)
         self.clear_detail()
         canvas = tk.Canvas(self.detail, highlightthickness=0, background=BG)
-        bar = ttk.Scrollbar(self.detail, orient="vertical", command=canvas.yview)
         outer = ttk.Frame(canvas, padding=(14, 0, 12, 20))
         outer.bind("<Configure>", lambda _e: canvas.configure(scrollregion=canvas.bbox("all")))
         window = canvas.create_window((0, 0), window=outer, anchor="nw")
         canvas.bind("<Configure>", lambda event: canvas.itemconfigure(window, width=event.width))
-        canvas.configure(yscrollcommand=bar.set)
         canvas.pack(side="left", fill="both", expand=True)
-        bar.pack(side="right", fill="y")
         self.detail_canvas = canvas
 
         header = ttk.Frame(outer, style="Card.TFrame", padding=18)
@@ -864,6 +906,7 @@ class App(tk.Tk):
                        command=lambda v=visit: VisitEditor(self, patient_id, v["id"])).pack(side="left")
             ttk.Button(buttons, text="Удалить", style="Danger.TButton",
                        command=lambda v=visit: self.delete_visit(v["id"])).pack(side="left", padx=7)
+        self._bind_modern_wheel_tree(self.detail)
 
     def delete_visit(self, visit_id):
         if messagebox.askyesno("Удаление приёма", "Удалить этот приём и его вложения?", parent=self):
