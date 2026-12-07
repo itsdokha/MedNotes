@@ -50,6 +50,16 @@ jobs:
           } finally {
             if (-not $process.HasExited) { Stop-Process -Id $process.Id -Force }
           }
+      - name: Capture modern interface with sample data
+        run: python -m tools.preview_ui
+      - name: Capture classic interface with sample data
+        run: python -m tools.preview_ui --classic
+      - name: Upload interface preview
+        uses: actions/upload-artifact@v7
+        with:
+          name: MedNotes-interface-preview
+          path: ui-preview-*.png
+          if-no-files-found: error
       - name: Upload portable application
         uses: actions/upload-artifact@v7
         with:

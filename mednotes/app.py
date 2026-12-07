@@ -11,6 +11,7 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, simpledialog, ttk
 
 from .storage import FIELDS, Store
+from .theme import BG, SURFACE, apply_modern_theme, modern_windows, style_listbox, style_text
 
 
 LABELS = {
@@ -46,9 +47,11 @@ def report_error(parent, exc: Exception):
 class ScrollForm(ttk.Frame):
     def __init__(self, parent):
         super().__init__(parent)
-        canvas = tk.Canvas(self, highlightthickness=0)
+        modern = parent.app.modern
+        canvas = tk.Canvas(self, highlightthickness=0, background=SURFACE if modern else None)
         bar = ttk.Scrollbar(self, orient="vertical", command=canvas.yview)
-        self.content = ttk.Frame(canvas, padding=12)
+        self.content = ttk.Frame(canvas, padding=16 if modern else 12,
+                                 style="Surface.TFrame" if modern else "TFrame")
         self.content.bind("<Configure>", lambda _e: canvas.configure(scrollregion=canvas.bbox("all")))
         window = canvas.create_window((0, 0), window=self.content, anchor="nw")
         canvas.bind("<Configure>", lambda e: canvas.itemconfigure(window, width=e.width))
@@ -66,19 +69,25 @@ class Login(tk.Toplevel):
         self.title("Вход в MedNotes")
         self.resizable(False, False)
         self.transient(app)
-        frame = ttk.Frame(self, padding=24)
+        if app.modern:
+            self.configure(background=SURFACE)
+        frame = ttk.Frame(self, padding=28 if app.modern else 24,
+                          style="Surface.TFrame" if app.modern else "TFrame")
         frame.pack(fill="both", expand=True)
         first = not app.store.setting("password")
-        ttk.Label(frame, text="Первый запуск: задайте пароль" if first else "Введите пароль", font=("Segoe UI", 14, "bold")).pack(anchor="w", pady=(0, 12))
+        ttk.Label(frame, text="Первый запуск: задайте пароль" if first else "Введите пароль",
+                  font=("Segoe UI", 16 if app.modern else 14, "bold"),
+                  style="Card.TLabel" if app.modern else "TLabel").pack(anchor="w", pady=(0, 12))
         self.password = ttk.Entry(frame, show="•", width=36)
         self.password.pack(fill="x", pady=5)
         if first:
-            ttk.Label(frame, text="Повторите пароль").pack(anchor="w")
+            ttk.Label(frame, text="Повторите пароль", style="Card.TLabel" if app.modern else "TLabel").pack(anchor="w")
             self.confirm = ttk.Entry(frame, show="•")
             self.confirm.pack(fill="x", pady=5)
         else:
             self.confirm = None
-        ttk.Button(frame, text="Продолжить", command=self.submit).pack(fill="x", pady=(12, 4))
+        ttk.Button(frame, text="Продолжить", command=self.submit,
+                   style="Primary.TButton" if app.modern else "TButton").pack(fill="x", pady=(12, 4))
         if not first:
             ttk.Button(frame, text="Войти с резервным кодом", command=self.recover).pack(fill="x")
         self.password.bind("<Return>", lambda _e: self.submit())
@@ -136,7 +145,9 @@ class PatientEditor(tk.Toplevel):
         super().__init__(app)
         self.app, self.patient_id = app, patient_id
         self.title("Карточка пациента")
-        self.geometry("600x490")
+        self.geometry("650x540" if app.modern else "600x490")
+        if app.modern:
+            self.configure(background=BG)
         self.transient(app)
         self.grab_set()
         form = ttk.Frame(self, padding=16)
@@ -149,8 +160,10 @@ class PatientEditor(tk.Toplevel):
             self.entries[key] = entry
         ttk.Label(form, text="Общая заметка").pack(anchor="w", pady=(8, 0))
         self.note = tk.Text(form, height=5, wrap="word", font=("Segoe UI", 11))
+        style_text(self.note, app.modern)
         self.note.pack(fill="both", expand=True)
-        ttk.Button(form, text="Сохранить", command=self.save).pack(anchor="e", pady=12)
+        ttk.Button(form, text="Сохранить", command=self.save,
+                   style="Primary.TButton" if app.modern else "TButton").pack(anchor="e", pady=12)
         if patient_id:
             row = app.store.patient(patient_id)
             for key, entry in self.entries.items():
@@ -176,7 +189,9 @@ class VisitEditor(tk.Toplevel):
         super().__init__(app)
         self.app, self.patient_id, self.visit_id = app, patient_id, visit_id
         self.title("Приём")
-        self.geometry("850x780")
+        self.geometry("920x710" if app.modern else "850x780")
+        if app.modern:
+            self.configure(background=BG)
         self._after = None
         self._saved_state = None
         top = ttk.Frame(self, padding=12)
@@ -190,20 +205,24 @@ class VisitEditor(tk.Toplevel):
         top.columnconfigure(1, weight=1)
         action = ttk.Frame(self, padding=(12, 0))
         action.pack(fill="x")
-        ttk.Button(action, text="Сохранить", command=self.save).pack(side="left")
+        ttk.Button(action, text="Сохранить", command=self.save,
+                   style="Primary.TButton" if app.modern else "TButton").pack(side="left")
         ttk.Button(action, text="Прикрепить файл", command=self.add_file).pack(side="left", padx=8)
         ttk.Button(action, text="Вложения", command=self.show_files).pack(side="left")
-        self.status = ttk.Label(action, text="")
+        self.status = ttk.Label(action, text="", style="Success.TLabel" if app.modern else "TLabel")
         self.status.pack(side="right")
         scroll = ScrollForm(self)
         scroll.pack(fill="both", expand=True)
         self.fields = {}
         for key in FIELDS:
-            heading = ttk.Frame(scroll.content)
+            heading = ttk.Frame(scroll.content, style="Surface.TFrame" if app.modern else "TFrame")
             heading.pack(fill="x", pady=(12, 3))
-            ttk.Label(heading, text=LABELS[key], font=("Segoe UI", 11, "bold")).pack(side="left")
-            ttk.Button(heading, text="Заготовка ▾", command=lambda k=key: self.template_menu(k)).pack(side="right")
+            ttk.Label(heading, text=LABELS[key], font=("Segoe UI", 11, "bold"),
+                      style="Card.TLabel" if app.modern else "TLabel").pack(side="left")
+            ttk.Button(heading, text="Заготовка ▾", command=lambda k=key: self.template_menu(k),
+                       style="Small.TButton" if app.modern else "TButton").pack(side="right")
             widget = tk.Text(scroll.content, height=4, wrap="word", undo=True, font=("Segoe UI", 11))
+            style_text(widget, app.modern)
             widget.pack(fill="x")
             widget.bind("<Control-space>", lambda _e, k=key: self.expand_shortcut(k))
             self.fields[key] = widget
@@ -294,12 +313,15 @@ class FilesWindow(tk.Toplevel):
         self.title("Вложения")
         self.geometry("600x400")
         self.transient(parent or app)
+        if app.modern:
+            self.configure(background=BG)
         top = ttk.Frame(self, padding=10)
         top.pack(fill="x")
         ttk.Button(top, text="Добавить", command=self.add).pack(side="left")
         ttk.Button(top, text="Открыть", command=self.open).pack(side="left", padx=6)
         ttk.Button(top, text="Удалить", command=self.delete).pack(side="left")
         self.list = tk.Listbox(self, font=("Segoe UI", 11))
+        style_listbox(self.list, app.modern)
         self.list.pack(fill="both", expand=True, padx=10, pady=(0, 10))
         self.list.bind("<Double-Button-1>", lambda _e: self.open())
         self.refresh()
@@ -382,7 +404,9 @@ class TemplatesWindow(tk.Toplevel):
         super().__init__(app)
         self.app = app
         self.title("Заготовки текста")
-        self.geometry("750x600")
+        self.geometry("810x620" if app.modern else "750x600")
+        if app.modern:
+            self.configure(background=BG)
         self.rows = []
         frame = ttk.Frame(self, padding=12)
         frame.pack(fill="both", expand=True)
@@ -391,6 +415,7 @@ class TemplatesWindow(tk.Toplevel):
         right = ttk.Frame(frame)
         right.pack(side="left", fill="both", expand=True, padx=(12, 0))
         self.list = tk.Listbox(left, font=("Segoe UI", 11))
+        style_listbox(self.list, app.modern)
         self.list.pack(fill="both", expand=True)
         self.list.bind("<<ListboxSelect>>", self.select)
         ttk.Button(left, text="Новая заготовка", command=self.new).pack(fill="x", pady=6)
@@ -407,8 +432,10 @@ class TemplatesWindow(tk.Toplevel):
         self.shortcut.pack(fill="x")
         ttk.Label(right, text="Текст").pack(anchor="w", pady=(12, 0))
         self.body = tk.Text(right, wrap="word", font=("Segoe UI", 11))
+        style_text(self.body, app.modern)
         self.body.pack(fill="both", expand=True)
-        ttk.Button(right, text="Сохранить", command=self.save).pack(anchor="e", pady=6)
+        ttk.Button(right, text="Сохранить", command=self.save,
+                   style="Primary.TButton" if app.modern else "TButton").pack(anchor="e", pady=6)
         self.current_id = None
         self.refresh()
 
@@ -460,14 +487,17 @@ class SettingsWindow(tk.Toplevel):
         super().__init__(app)
         self.app = app
         self.title("Настройки")
-        self.geometry("520x290")
+        self.geometry("560x330" if app.modern else "520x290")
+        if app.modern:
+            self.configure(background=BG)
         frame = ttk.Frame(self, padding=20)
         frame.pack(fill="both", expand=True)
         ttk.Label(frame, text="Резервные копии", font=("Segoe UI", 14, "bold")).pack(anchor="w")
         self.last = ttk.Label(frame)
         self.last.pack(anchor="w", pady=(6, 12))
         self.refresh()
-        ttk.Button(frame, text="Сохранить копию", command=self.backup).pack(fill="x", pady=4)
+        ttk.Button(frame, text="Сохранить копию", command=self.backup,
+                   style="Primary.TButton" if app.modern else "TButton").pack(fill="x", pady=4)
         ttk.Button(frame, text="Восстановить из копии", command=self.restore).pack(fill="x", pady=4)
         ttk.Separator(frame).pack(fill="x", pady=14)
         ttk.Button(frame, text="Изменить пароль", command=self.password).pack(fill="x")
@@ -532,14 +562,21 @@ class App(tk.Tk):
     def __init__(self, base: Path):
         super().__init__()
         self.store = Store(base)
+        self.modern = modern_windows()
         self.title("MedNotes — карточки пациентов")
-        self.geometry("1150x750")
-        self.minsize(850, 570)
-        style = ttk.Style(self)
-        if "clam" in style.theme_names():
-            style.theme_use("clam")
-        style.configure(".", font=("Segoe UI", 11))
-        style.configure("TButton", padding=7)
+        self.geometry("1220x720" if self.modern else "1150x750")
+        if self.modern:
+            self.minsize(970, 580)
+        else:
+            self.minsize(850, 570)
+        if self.modern:
+            apply_modern_theme(self)
+        else:
+            style = ttk.Style(self)
+            if "clam" in style.theme_names():
+                style.theme_use("clam")
+            style.configure(".", font=("Segoe UI", 11))
+            style.configure("TButton", padding=7)
         login = Login(self)
         self.wait_window(login)
         if not login.success:
@@ -553,6 +590,59 @@ class App(tk.Tk):
         self.protocol("WM_DELETE_WINDOW", self.close)
 
     def build(self):
+        if self.modern:
+            self._build_modern()
+        else:
+            self._build_legacy()
+        self.bind("<Control-n>", lambda _e: self.new_patient())
+        self.bind("<Control-f>", lambda _e: self.search.focus_set())
+        self.bind("<Control-s>", lambda _e: self.save_active())
+
+    def _build_modern(self):
+        top = ttk.Frame(self, style="Surface.TFrame", padding=(22, 14))
+        top.pack(fill="x")
+        brand = ttk.Frame(top, style="Surface.TFrame")
+        brand.pack(side="left", padx=(0, 30))
+        ttk.Label(brand, text="MedNotes", style="Brand.TLabel").pack(anchor="w")
+        ttk.Label(brand, text="Карточки пациентов", style="Toolbar.TLabel").pack(anchor="w")
+        search_box = ttk.Frame(top, style="Surface.TFrame")
+        search_box.pack(side="left", fill="x", expand=True, padx=(0, 14))
+        ttk.Label(search_box, text="ПОИСК ПО ПАЦИЕНТАМ И ЗАМЕТКАМ", style="Toolbar.TLabel").pack(anchor="w")
+        self.search = ttk.Entry(search_box, font=("Segoe UI", 12))
+        self.search.pack(fill="x", pady=(4, 0))
+        self.search.bind("<KeyRelease>", lambda _e: self.refresh_search())
+        ttk.Button(top, text="+ Новый пациент", command=self.new_patient,
+                   style="Primary.TButton").pack(side="left", padx=(0, 8), pady=(12, 0))
+        ttk.Button(top, text="Заготовки", command=lambda: TemplatesWindow(self)).pack(side="left", padx=(0, 8), pady=(12, 0))
+        ttk.Button(top, text="Настройки", command=lambda: SettingsWindow(self)).pack(side="left", pady=(12, 0))
+        ttk.Separator(self).pack(fill="x")
+
+        pane = ttk.Panedwindow(self, orient="horizontal")
+        pane.pack(fill="both", expand=True, padx=18, pady=18)
+        left = ttk.Frame(pane, style="Sidebar.TFrame", padding=16)
+        right = ttk.Frame(pane)
+        pane.add(left, weight=1)
+        pane.add(right, weight=3)
+        self.list_label = ttk.Label(left, text="Недавно открытые", style="SidebarTitle.TLabel")
+        self.list_label.pack(anchor="w")
+        self.count_label = ttk.Label(left, text="", style="SidebarMuted.TLabel")
+        self.count_label.pack(anchor="w", pady=(2, 10))
+        list_frame = ttk.Frame(left, style="Sidebar.TFrame")
+        list_frame.pack(fill="both", expand=True)
+        self.patient_list = ttk.Treeview(list_frame, columns=("birth",), show="tree headings", selectmode="browse")
+        self.patient_list.heading("#0", text="Пациент")
+        self.patient_list.heading("birth", text="Рождение")
+        self.patient_list.column("#0", width=210, minwidth=145, stretch=True)
+        self.patient_list.column("birth", width=105, minwidth=90, stretch=False, anchor="e")
+        list_bar = ttk.Scrollbar(list_frame, orient="vertical", command=self.patient_list.yview)
+        self.patient_list.configure(yscrollcommand=list_bar.set)
+        self.patient_list.pack(side="left", fill="both", expand=True)
+        list_bar.pack(side="right", fill="y")
+        self.patient_list.bind("<<TreeviewSelect>>", self.select_patient)
+        self.detail = right
+        self.show_empty()
+
+    def _build_legacy(self):
         top = ttk.Frame(self, padding=12)
         top.pack(fill="x")
         ttk.Label(top, text="MedNotes", font=("Segoe UI", 17, "bold")).pack(side="left", padx=(0, 18))
@@ -575,9 +665,6 @@ class App(tk.Tk):
         self.patient_list.bind("<<ListboxSelect>>", self.select_patient)
         self.detail = right
         self.show_empty()
-        self.bind("<Control-n>", lambda _e: self.new_patient())
-        self.bind("<Control-f>", lambda _e: self.search.focus_set())
-        self.bind("<Control-s>", lambda _e: self.save_active())
 
     def clear_detail(self):
         for child in self.detail.winfo_children():
@@ -585,22 +672,45 @@ class App(tk.Tk):
 
     def show_empty(self):
         self.clear_detail()
+        if self.modern:
+            card = ttk.Frame(self.detail, style="Card.TFrame", padding=30)
+            card.pack(fill="x", padx=12, pady=70)
+            ttk.Label(card, text="Начните с поиска пациента", style="CardTitle.TLabel").pack(anchor="w")
+            ttk.Label(card, text="Выберите карточку слева или создайте нового пациента.",
+                      style="CardMuted.TLabel").pack(anchor="w", pady=(8, 0))
+            return
         ttk.Label(self.detail, text="Выберите пациента или создайте новую карточку", font=("Segoe UI", 14)).pack(pady=60)
 
     def refresh_search(self):
         query = self.search.get()
         self.list_label.configure(text="Результаты поиска" if query.strip() else "Недавно открытые")
         self.rows = self.store.search_patients(query)
+        if self.modern:
+            self.count_label.configure(text=f"Найдено: {len(self.rows)}" if query.strip() else f"Показано: {len(self.rows)}")
+            for item in self.patient_list.get_children():
+                self.patient_list.delete(item)
+            for row in self.rows:
+                self.patient_list.insert("", "end", iid=str(row["id"]), text=row["full_name"],
+                                         values=(row["birth_date"],))
+            return
         self.patient_list.delete(0, "end")
         for row in self.rows:
             self.patient_list.insert("end", f"{row['full_name']}  ·  {row['birth_date']}")
 
     def select_patient(self, _event):
+        if self.modern:
+            selection = self.patient_list.selection()
+            if selection:
+                self.show_patient(int(selection[0]))
+            return
         selection = self.patient_list.curselection()
         if selection:
             self.show_patient(self.rows[selection[0]]["id"])
 
     def show_patient(self, patient_id):
+        if self.modern:
+            self._show_patient_modern(patient_id)
+            return
         row = self.store.patient(patient_id)
         if not row:
             self.show_empty()
@@ -652,6 +762,97 @@ class App(tk.Tk):
             ttk.Button(buttons, text="Открыть", command=lambda v=visit: VisitEditor(self, patient_id, v["id"])).pack(side="left")
             ttk.Button(buttons, text="Удалить", command=lambda v=visit: self.delete_visit(v["id"])).pack(side="left", padx=6)
             ttk.Separator(inner).pack(fill="x")
+
+    def _show_patient_modern(self, patient_id):
+        row = self.store.patient(patient_id)
+        if not row:
+            self.show_empty()
+            return
+        self.current_patient = patient_id
+        self.store.touch_patient(patient_id)
+        self.clear_detail()
+        outer = ttk.Frame(self.detail, padding=(14, 0, 0, 0))
+        outer.pack(fill="both", expand=True)
+
+        header = ttk.Frame(outer, style="Card.TFrame", padding=18)
+        header.pack(fill="x")
+        header_top = ttk.Frame(header, style="Surface.TFrame")
+        header_top.pack(fill="x")
+        ttk.Label(header_top, text=row["full_name"], style="CardTitle.TLabel",
+                  font=("Segoe UI", 18, "bold")).pack(side="left")
+        ttk.Button(header_top, text="Изменить карточку", style="Small.TButton",
+                   command=lambda: PatientEditor(self, patient_id)).pack(side="right")
+        metadata = f"Дата рождения: {row['birth_date']}   •   Возраст: {age(row['birth_date'])} лет"
+        ttk.Label(header, text=metadata, style="CardMuted.TLabel").pack(anchor="w", pady=(8, 2))
+        ttk.Label(header, text=f"ЭМК: {row['emr_number'] or '—'}   •   Телефон: {row['phone'] or '—'}",
+                  style="CardMuted.TLabel").pack(anchor="w")
+        if row["note"]:
+            note = ttk.Frame(outer, style="Note.TFrame", padding=(16, 11))
+            note.pack(fill="x", pady=(10, 0))
+            ttk.Label(note, text="ВАЖНО О ПАЦИЕНТЕ", style="NoteTitle.TLabel").pack(anchor="w")
+            ttk.Label(note, text=row["note"], style="Note.TLabel", wraplength=600,
+                      justify="left").pack(anchor="w", pady=(4, 0))
+
+        previous = self.store.latest_visit(patient_id)
+        summary = ttk.Frame(outer, style="Card.TFrame", padding=18)
+        summary.pack(fill="x", pady=(12, 0))
+        summary_top = ttk.Frame(summary, style="Surface.TFrame")
+        summary_top.pack(fill="x")
+        ttk.Label(summary_top, text="Итог прошлого приёма", style="CardTitle.TLabel").pack(side="left")
+        if previous:
+            ttk.Label(summary_top, text=previous["visited_at"][:16],
+                      style="CardMuted.TLabel").pack(side="right")
+            for key in ("diagnoses", "treatment_plan", "recommendations"):
+                line = ttk.Frame(summary, style="Surface.TFrame")
+                line.pack(fill="x", pady=(11, 0))
+                ttk.Label(line, text=LABELS[key].upper(), style="CardField.TLabel").pack(anchor="w")
+                ttk.Label(line, text=previous[key] or "—", style="Card.TLabel",
+                          wraplength=600, justify="left").pack(anchor="w", pady=(2, 0))
+        else:
+            ttk.Label(summary, text="Приёмов пока нет", style="CardMuted.TLabel").pack(anchor="w", pady=(10, 0))
+
+        actions = ttk.Frame(outer)
+        actions.pack(fill="x", pady=12)
+        ttk.Button(actions, text="+ Новый приём", style="Primary.TButton",
+                   command=lambda: VisitEditor(self, patient_id)).pack(side="left")
+        ttk.Button(actions, text="На основе прошлого", command=lambda: VisitEditor(self, patient_id, copy_previous=True),
+                   state="normal" if previous else "disabled").pack(side="left", padx=8)
+        ttk.Button(actions, text="Файлы пациента", command=lambda: FilesWindow(self, patient_id)).pack(side="left")
+
+        visits = self.store.visits(patient_id)
+        history_head = ttk.Frame(outer)
+        history_head.pack(fill="x", pady=(3, 8))
+        ttk.Label(history_head, text="История приёмов", style="Section.TLabel").pack(side="left")
+        ttk.Label(history_head, text=f"Всего: {len(visits)}", style="Muted.TLabel").pack(side="right")
+        history = ttk.Frame(outer)
+        history.pack(fill="both", expand=True)
+        canvas = tk.Canvas(history, highlightthickness=0, background=BG)
+        bar = ttk.Scrollbar(history, orient="vertical", command=canvas.yview)
+        inner = ttk.Frame(canvas)
+        inner.bind("<Configure>", lambda _e: canvas.configure(scrollregion=canvas.bbox("all")))
+        window = canvas.create_window((0, 0), window=inner, anchor="nw")
+        canvas.bind("<Configure>", lambda e: canvas.itemconfigure(window, width=e.width))
+        canvas.configure(yscrollcommand=bar.set)
+        canvas.pack(side="left", fill="both", expand=True)
+        bar.pack(side="right", fill="y")
+        if not visits:
+            ttk.Label(inner, text="Здесь появятся сохранённые приёмы пациента.",
+                      style="Muted.TLabel").pack(anchor="w", pady=12)
+        for visit in visits:
+            item = ttk.Frame(inner, style="Card.TFrame", padding=14)
+            item.pack(fill="x", pady=(0, 9), padx=(0, 8))
+            title = visit["visited_at"][:16] + "   •   " + visit["visit_type"]
+            ttk.Label(item, text=title, style="Card.TLabel",
+                      font=("Segoe UI", 11, "bold")).pack(anchor="w")
+            text = visit["diagnoses"] or visit["conclusion"] or "Без итоговой заметки"
+            ttk.Label(item, text=text[:220], style="CardMuted.TLabel",
+                      wraplength=600, justify="left").pack(anchor="w", pady=(5, 8))
+            buttons = ttk.Frame(item, style="Surface.TFrame")
+            buttons.pack(anchor="w")
+            ttk.Button(buttons, text="Открыть", style="Small.TButton",
+                       command=lambda v=visit: VisitEditor(self, patient_id, v["id"])).pack(side="left")
+            ttk.Button(buttons, text="Удалить", style="Danger.TButton",
+                       command=lambda v=visit: self.delete_visit(v["id"])).pack(side="left", padx=7)
 
     def delete_visit(self, visit_id):
         if messagebox.askyesno("Удаление приёма", "Удалить этот приём и его вложения?", parent=self):
