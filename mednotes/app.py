@@ -640,6 +640,8 @@ class App(tk.Tk):
         list_bar.pack(side="right", fill="y")
         self.patient_list.bind("<<TreeviewSelect>>", self.select_patient)
         self.detail = right
+        self.detail_canvas = None
+        self.bind_all("<MouseWheel>", self._scroll_modern_detail, add="+")
         self.show_empty()
 
     def _build_legacy(self):
@@ -667,8 +669,20 @@ class App(tk.Tk):
         self.show_empty()
 
     def clear_detail(self):
+        if self.modern:
+            self.detail_canvas = None
         for child in self.detail.winfo_children():
             child.destroy()
+
+    def _scroll_modern_detail(self, event):
+        canvas = self.detail_canvas
+        if not canvas or not canvas.winfo_exists():
+            return
+        pointed = self.winfo_containing(event.x_root, event.y_root)
+        if pointed and str(pointed).startswith(str(self.detail)):
+            units = max(1, abs(event.delta) // 120)
+            canvas.yview_scroll(-units if event.delta > 0 else units, "units")
+            return "break"
 
     def show_empty(self):
         self.clear_detail()
@@ -771,8 +785,16 @@ class App(tk.Tk):
         self.current_patient = patient_id
         self.store.touch_patient(patient_id)
         self.clear_detail()
-        outer = ttk.Frame(self.detail, padding=(14, 0, 0, 0))
-        outer.pack(fill="both", expand=True)
+        canvas = tk.Canvas(self.detail, highlightthickness=0, background=BG)
+        bar = ttk.Scrollbar(self.detail, orient="vertical", command=canvas.yview)
+        outer = ttk.Frame(canvas, padding=(14, 0, 12, 20))
+        outer.bind("<Configure>", lambda _e: canvas.configure(scrollregion=canvas.bbox("all")))
+        window = canvas.create_window((0, 0), window=outer, anchor="nw")
+        canvas.bind("<Configure>", lambda event: canvas.itemconfigure(window, width=event.width))
+        canvas.configure(yscrollcommand=bar.set)
+        canvas.pack(side="left", fill="both", expand=True)
+        bar.pack(side="right", fill="y")
+        self.detail_canvas = canvas
 
         header = ttk.Frame(outer, style="Card.TFrame", padding=18)
         header.pack(fill="x")
@@ -824,23 +846,12 @@ class App(tk.Tk):
         history_head.pack(fill="x", pady=(3, 8))
         ttk.Label(history_head, text="История приёмов", style="Section.TLabel").pack(side="left")
         ttk.Label(history_head, text=f"Всего: {len(visits)}", style="Muted.TLabel").pack(side="right")
-        history = ttk.Frame(outer)
-        history.pack(fill="both", expand=True)
-        canvas = tk.Canvas(history, highlightthickness=0, background=BG)
-        bar = ttk.Scrollbar(history, orient="vertical", command=canvas.yview)
-        inner = ttk.Frame(canvas)
-        inner.bind("<Configure>", lambda _e: canvas.configure(scrollregion=canvas.bbox("all")))
-        window = canvas.create_window((0, 0), window=inner, anchor="nw")
-        canvas.bind("<Configure>", lambda e: canvas.itemconfigure(window, width=e.width))
-        canvas.configure(yscrollcommand=bar.set)
-        canvas.pack(side="left", fill="both", expand=True)
-        bar.pack(side="right", fill="y")
         if not visits:
-            ttk.Label(inner, text="Здесь появятся сохранённые приёмы пациента.",
+            ttk.Label(outer, text="Здесь появятся сохранённые приёмы пациента.",
                       style="Muted.TLabel").pack(anchor="w", pady=12)
         for visit in visits:
-            item = ttk.Frame(inner, style="Card.TFrame", padding=14)
-            item.pack(fill="x", pady=(0, 9), padx=(0, 8))
+            item = ttk.Frame(outer, style="Card.TFrame", padding=14)
+            item.pack(fill="x", pady=(0, 9))
             title = visit["visited_at"][:16] + "   •   " + visit["visit_type"]
             ttk.Label(item, text=title, style="Card.TLabel",
                       font=("Segoe UI", 11, "bold")).pack(anchor="w")

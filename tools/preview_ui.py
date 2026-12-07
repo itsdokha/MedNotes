@@ -53,6 +53,10 @@ def main():
         x, y = app.winfo_rootx(), app.winfo_rooty()
         filename = "ui-preview-classic.png" if classic else "ui-preview-modern.png"
         ImageGrab.grab(bbox=(x, y, x + app.winfo_width(), y + app.winfo_height())).save(filename)
+        if not classic:
+            app.detail_canvas.yview_moveto(1.0)
+            app.update()
+            ImageGrab.grab(bbox=(x, y, x + app.winfo_width(), y + app.winfo_height())).save("ui-preview-modern-history.png")
         app.close()
 
 
