@@ -74,6 +74,18 @@ def main():
             app.detail_canvas.event_generate("<MouseWheel>", delta=-120, rootx=left_x, rooty=left_y)
             app.update()
             assert app.patient_list.yview()[0] > 0, "Patient list did not scroll without a click"
+            editor = ui.VisitEditor(app, patient)
+            editor.update()
+            form = next(child for child in editor.winfo_children() if isinstance(child, ui.ScrollForm))
+            form_x = form.canvas.winfo_rootx() + 40
+            form_y = form.canvas.winfo_rooty() + 100
+            editor.when.focus_set()
+            editor.when.event_generate("<MouseWheel>", delta=-120, rootx=form_x, rooty=form_y)
+            editor.update()
+            assert form.canvas.yview()[0] > 0, "Visit form did not scroll without a click"
+            assert all(child.winfo_class() != "TScrollbar" or not child.winfo_manager()
+                       for child in form.winfo_children()), "Visit form scrollbar is visible"
+            editor.close()
         app.close()
 
 
