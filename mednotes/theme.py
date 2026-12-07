@@ -61,9 +61,12 @@ def apply_modern_theme(root: tk.Tk) -> None:
                     bordercolor=BLUE, padding=(16, 9), font=("Segoe UI", 11, "bold"))
     style.map("Primary.TButton", background=[("pressed", BLUE_HOVER), ("active", BLUE_HOVER)],
               foreground=[("disabled", "#EEF3FA"), ("active", SURFACE)])
-    style.configure("Danger.TButton", foreground=DANGER)
-    style.map("Danger.TButton", background=[("active", "#FDECEF")])
-    style.configure("Small.TButton", padding=(9, 5), font=("Segoe UI", 10))
+    style.configure("Danger.TButton", background="#FDECEF", foreground=DANGER,
+                    bordercolor="#E9BDC5")
+    style.map("Danger.TButton", background=[("pressed", "#F5D6DC"), ("active", "#F8E1E5")])
+    style.configure("Small.TButton", padding=(9, 5), font=("Segoe UI", 10),
+                    background="#EAF2FD", foreground=BLUE, bordercolor="#B9CDE8")
+    style.map("Small.TButton", background=[("pressed", "#CDE1FB"), ("active", BLUE_PALE)])
 
     style.configure("TEntry", padding=8, fieldbackground=SURFACE, foreground=TEXT,
                     bordercolor=BORDER, lightcolor=BORDER, darkcolor=BORDER, insertcolor=TEXT)
